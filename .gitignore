@@ -1,0 +1,27 @@
+# ===========================
+# .NET / C#
+# ===========================
+**/bin/
+**/obj/
+**/*.user
+**/*.suo
+**/.vs/
+**/*.lscache
+
+# ===========================
+# Flutter / Dart
+# ===========================
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/.idea/
+**/ephemeral/
+**/local.properties
+
+# ===========================
+# Sistema Operacional
+# ===========================
+.DS_Store
+Thumbs.db
