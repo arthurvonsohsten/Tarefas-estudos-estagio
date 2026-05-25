@@ -15,8 +15,16 @@ class TarefaCard extends StatelessWidget {
     required this.onEdit,
   });
 
+  String _formatarData(DateTime data) {
+    return '${data.day.toString().padLeft(2, '0')}/${data.month.toString().padLeft(2, '0')}/${data.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final prazoVencido = tarefa.prazo != null &&
+        tarefa.prazo!.isBefore(DateTime.now()) &&
+        !tarefa.concluida;
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: ListTile(
@@ -30,6 +38,25 @@ class TarefaCard extends StatelessWidget {
             decoration: tarefa.concluida ? TextDecoration.lineThrough : null,
             color: tarefa.concluida ? Colors.grey : null,
           ),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Criado em: ${_formatarData(tarefa.criadoEm.toLocal())}',
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+            if (tarefa.prazo != null)
+              Text(
+                'Prazo: ${_formatarData(tarefa.prazo!.toLocal())}',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: prazoVencido ? Colors.red : Colors.grey,
+                  fontWeight:
+                      prazoVencido ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
+          ],
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,

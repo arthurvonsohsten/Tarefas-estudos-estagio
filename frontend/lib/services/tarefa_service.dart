@@ -14,23 +14,38 @@ class TarefaService {
     throw Exception('Erro ao carregar tarefas');
   }
 
-  Future<void> criar(String titulo) async {
-    await http.post(
+  Future<void> criar(String titulo, {DateTime? prazo}) async {
+    final response = await http.post(
       Uri.parse(_baseUrl),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'titulo': titulo, 'concluida': false}),
+      body: jsonEncode({
+        'titulo': titulo,
+        'concluida': false,
+        'prazo': prazo?.toIso8601String(),
+      }),
     );
+    if (response.statusCode != 201) {
+      final msg =
+          response.body.isNotEmpty ? response.body : 'Erro ao criar tarefa';
+      throw Exception(msg);
+    }
   }
 
   Future<void> atualizar(Tarefa tarefa) async {
-    await http.put(
+    final response = await http.put(
       Uri.parse('$_baseUrl/${tarefa.id}'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'titulo': tarefa.titulo, 'concluida': tarefa.concluida}),
+      body: jsonEncode(tarefa.toJson()),
     );
+    if (response.statusCode != 204) {
+      throw Exception('Erro ao atualizar tarefa');
+    }
   }
 
   Future<void> deletar(int id) async {
-    await http.delete(Uri.parse('$_baseUrl/$id'));
+    final response = await http.delete(Uri.parse('$_baseUrl/$id'));
+    if (response.statusCode != 204) {
+      throw Exception('Erro ao deletar tarefa');
+    }
   }
 }

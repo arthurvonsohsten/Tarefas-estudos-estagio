@@ -1,62 +1,70 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 [ApiController]
 [Route("api/[controller]")]
 public class TarefasController : ControllerBase
 {
-    private static List<Tarefa> tarefas = new List<Tarefa>
+    private readonly AppDbContext _db;
+
+    public TarefasController(AppDbContext db)
     {
-        new Tarefa { Id = 1, Titulo = "Estudar C#", Concluida = false },
-        new Tarefa { Id = 2, Titulo = "Criar API", Concluida = false },
-        new Tarefa { Id = 3, Titulo = "Aprender Flutter", Concluida = false }
-    };
+        _db = db;
+    }
 
     // GET: api/tarefas
     [HttpGet]
-    public ActionResult<List<Tarefa>> GetTarefas()
+    public async Task<ActionResult<List<Tarefa>>> GetTarefas()
     {
-        return Ok(tarefas);
+        return Ok(await _db.Tarefas.ToListAsync());
     }
 
     // GET: api/tarefas/1
     [HttpGet("{id}")]
-    public ActionResult<Tarefa> GetTarefa(int id)
+    public async Task<ActionResult<Tarefa>> GetTarefa(int id)
     {
-        var tarefa = tarefas.Find(t => t.Id == id);
+        var tarefa = await _db.Tarefas.FindAsync(id);
         if (tarefa == null) return NotFound();
         return Ok(tarefa);
     }
 
     // POST: api/tarefas
     [HttpPost]
-    public ActionResult<Tarefa> CriarTarefa(Tarefa novaTarefa)
+    public async Task<ActionResult<Tarefa>> CriarTarefa(Tarefa novaTarefa)
     {
         if (string.IsNullOrWhiteSpace(novaTarefa.Titulo))
             return BadRequest("O título da tarefa é obrigatório.");
 
-        novaTarefa.Id = tarefas.Count > 0 ? tarefas.Max(t => t.Id) + 1 : 1;
-        tarefas.Add(novaTarefa);
+        novaTarefa.CriadoEm = DateTime.UtcNow;
+        _db.Tarefas.Add(novaTarefa);
+        await _db.SaveChangesAsync();
         return CreatedAtAction(nameof(GetTarefa), new { id = novaTarefa.Id }, novaTarefa);
     }
 
     // PUT: api/tarefas/1
     [HttpPut("{id}")]
-    public ActionResult AtualizarTarefa(int id, Tarefa tarefaAtualizada)
+    public async Task<ActionResult> AtualizarTarefa(int id, Tarefa tarefaAtualizada)
     {
-        var tarefa = tarefas.Find(t => t.Id == id);
+        var tarefa = await _db.Tarefas.FindAsync(id);
         if (tarefa == null) return NotFound();
+
         tarefa.Titulo = tarefaAtualizada.Titulo;
         tarefa.Concluida = tarefaAtualizada.Concluida;
+        tarefa.Prazo = tarefaAtualizada.Prazo;
+
+        await _db.SaveChangesAsync();
         return NoContent();
     }
 
     // DELETE: api/tarefas/1
     [HttpDelete("{id}")]
-    public ActionResult DeletarTarefa(int id)
+    public async Task<ActionResult> DeletarTarefa(int id)
     {
-        var tarefa = tarefas.Find(t => t.Id == id);
+        var tarefa = await _db.Tarefas.FindAsync(id);
         if (tarefa == null) return NotFound();
-        tarefas.Remove(tarefa);
+
+        _db.Tarefas.Remove(tarefa);
+        await _db.SaveChangesAsync();
         return NoContent();
     }
 }

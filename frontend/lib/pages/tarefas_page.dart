@@ -35,7 +35,7 @@ class _TarefasPageState extends State<TarefasPage> {
       final lista = await _service.listar();
       setState(() => tarefas = lista);
     } catch (e) {
-      debugPrint('Erro ao carregar tarefas: $e');
+      _mostrarErro('Não foi possível conectar ao servidor');
     } finally {
       setState(() => carregando = false);
     }
@@ -43,8 +43,13 @@ class _TarefasPageState extends State<TarefasPage> {
 
   Future<void> _alternarConcluida(Tarefa tarefa) async {
     tarefa.concluida = !tarefa.concluida;
-    await _service.atualizar(tarefa);
-    carregarTarefas();
+    try {
+      await _service.atualizar(tarefa);
+      carregarTarefas();
+    } catch (e) {
+      tarefa.concluida = !tarefa.concluida;
+      _mostrarErro('Erro ao atualizar tarefa');
+    }
   }
 
   Future<void> _confirmarDelete(int id) async {
@@ -66,47 +71,125 @@ class _TarefasPageState extends State<TarefasPage> {
       ),
     );
     if (confirmar == true) {
-      await _service.deletar(id);
-      carregarTarefas();
+      try {
+        await _service.deletar(id);
+        carregarTarefas();
+      } catch (e) {
+        _mostrarErro('Erro ao deletar tarefa');
+      }
     }
   }
 
-  void _mostrarDialogTarefa({Tarefa? tarefa}) {
-    String titulo = tarefa?.titulo ?? '';
-    final editando = tarefa != null;
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(editando ? 'Editar Tarefa' : 'Nova Tarefa'),
-        content: TextFormField(
-          initialValue: titulo,
-          onChanged: (value) => titulo = value,
-          decoration: const InputDecoration(hintText: 'Digite o título'),
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () async {
-              if (titulo.trim().isNotEmpty) {
-                Navigator.pop(context);
-                if (editando) {
-                  tarefa.titulo = titulo.trim();
-                  await _service.atualizar(tarefa);
-                } else {
-                  await _service.criar(titulo.trim());
-                }
-                carregarTarefas();
-              }
-            },
-            child: Text(editando ? 'Salvar' : 'Criar'),
-          ),
-        ],
+  void _mostrarErro(String mensagem) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(mensagem),
+        backgroundColor: Colors.red,
       ),
     );
+  }
+
+  void _mostrarDialogTarefa({Tarefa? tarefa}) {
+    final editando = tarefa != null;
+    final tituloController = TextEditingController(text: tarefa?.titulo ?? '');
+    DateTime? prazoSelecionado = tarefa?.prazo;
+    String? erroTitulo;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setStateDialog) => AlertDialog(
+          title: Text(editando ? 'Editar Tarefa' : 'Nova Tarefa'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: tituloController,
+                decoration: InputDecoration(
+                  hintText: 'Digite o título',
+                  errorText: erroTitulo,
+                ),
+                autofocus: true,
+                onChanged: (_) {
+                  if (erroTitulo != null) {
+                    setStateDialog(() => erroTitulo = null);
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Icon(Icons.calendar_today,
+                      size: 18, color: Colors.grey),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      prazoSelecionado != null
+                          ? 'Prazo: ${_formatarData(prazoSelecionado!)}'
+                          : 'Sem prazo definido',
+                      style: const TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: prazoSelecionado ?? DateTime.now(),
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2030),
+                      );
+                      if (picked != null) {
+                        setStateDialog(() => prazoSelecionado = picked);
+                      }
+                    },
+                    child: const Text('Escolher'),
+                  ),
+                  if (prazoSelecionado != null)
+                    IconButton(
+                      icon: const Icon(Icons.clear, size: 18),
+                      onPressed: () =>
+                          setStateDialog(() => prazoSelecionado = null),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () async {
+                final titulo = tituloController.text.trim();
+                if (titulo.isEmpty) {
+                  setStateDialog(() => erroTitulo = 'O título é obrigatório');
+                  return;
+                }
+                Navigator.pop(context);
+                try {
+                  if (editando) {
+                    tarefa.titulo = titulo;
+                    tarefa.prazo = prazoSelecionado;
+                    await _service.atualizar(tarefa);
+                  } else {
+                    await _service.criar(titulo, prazo: prazoSelecionado);
+                  }
+                  carregarTarefas();
+                } catch (e) {
+                  _mostrarErro('Erro ao salvar tarefa');
+                }
+              },
+              child: Text(editando ? 'Salvar' : 'Criar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatarData(DateTime data) {
+    return '${data.day.toString().padLeft(2, '0')}/${data.month.toString().padLeft(2, '0')}/${data.year}';
   }
 
   @override
@@ -127,8 +210,10 @@ class _TarefasPageState extends State<TarefasPage> {
             child: SegmentedButton<Filtro>(
               segments: const [
                 ButtonSegment(value: Filtro.todas, label: Text('Todas')),
-                ButtonSegment(value: Filtro.pendentes, label: Text('Pendentes')),
-                ButtonSegment(value: Filtro.concluidas, label: Text('Concluídas')),
+                ButtonSegment(
+                    value: Filtro.pendentes, label: Text('Pendentes')),
+                ButtonSegment(
+                    value: Filtro.concluidas, label: Text('Concluídas')),
               ],
               selected: {filtroAtual},
               onSelectionChanged: (value) =>
@@ -145,8 +230,8 @@ class _TarefasPageState extends State<TarefasPage> {
                               ? 'Nenhuma tarefa ainda.\nClique em + para adicionar!'
                               : 'Nenhuma tarefa aqui.',
                           textAlign: TextAlign.center,
-                          style:
-                              const TextStyle(color: Colors.grey, fontSize: 16),
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 16),
                         ),
                       )
                     : ListView.builder(
